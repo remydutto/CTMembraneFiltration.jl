@@ -137,16 +137,20 @@ H₊(x,p) = H(x,p,+1)
 Hₛ(x,p) = H(x,p,uₛ(x[2]))
 
 # Create flow objects for each Hamiltonian
-ϕ₋ = Flow(OptimalControl.Hamiltonian(H₋))
-ϕ₊ = Flow(OptimalControl.Hamiltonian(H₊))
-ϕₛ = Flow(OptimalControl.Hamiltonian(Hₛ))
+options = (abstol = 1e-10, reltol = 1e-10)                      # Tolerances of the integrator
+ϕ₋ = Flow(Hamiltonian(H₋); options...)
+ϕ₊ = Flow(Hamiltonian(H₊); options...)
+ϕₛ = Flow(Hamiltonian(Hₛ); options...)
+
+# Flow associated to u = +1, stopped when v = vf: the callback is given when the flow is built
+cb = ContinuousCallback((z,_,_) -> z[3] - vf, terminate!)
+ϕ₊ᵥ = Flow(Hamiltonian(H₊); callback = cb, options...)
 
 # Function to find the end of the singular arc
 function S(v0)
     x0 = [0, Rc_star, v0]                                       # Initial state
     p0 = [-1, α(Rc_star), β(Rc_star)]                           # Initial costate
-    cb = ContinuousCallback((z,_,_) -> z[3] - vf, terminate!)   # Stop when v = vf
-    xf, pf = ϕ₊(0, x0, p0, 100, callback = cb)                  # Integrate forward
+    xf, pf = ϕ₊ᵥ(0, x0, p0, 100)                                # Integrate forward until v = vf
     return pf[2]                                                # Return final costate
 end
 
@@ -189,8 +193,7 @@ xlim = [0, vf]; ylim = [2, 5];
 function S(Rc,v)
     x0 = [0., Rc, v]                                            # Initial state
     p0 = [-1, α(Rc), β(Rc)]                                     # Initial costate
-    cb = ContinuousCallback((z,_,_) -> z[3] - vf, terminate!)   # Stop when v = vf
-    xf, pf = ϕ₊(0, x0, p0, 100, callback = cb)                  # Integrate forward
+    xf, pf = ϕ₊ᵥ(0, x0, p0, 100)                                # Integrate forward until v = vf
     return pf[2]                                                # Return final costate
 end
 
