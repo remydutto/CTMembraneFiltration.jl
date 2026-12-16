@@ -68,7 +68,7 @@ Let's now solve this optimal control problem by using the direct method, thanks 
 # Solve the optimal control problem using direct method (collocation)
 direct_sol = solve(ocp)
 # Plot the solution trajectory showing states, controls, and costates over time
-plt_sol = plot(direct_sol, label = "direct", size = (800, 800))
+plt_sol = plot(direct_sol, :state, :costate, :control, label = "direct", size = (800, 800))
 ```
 
 As we can see, mainly during the singular arc, the solution is not precise. Such imprecision is well-known for direct methods applied to problems with singular controls, and a way to overcome this issue is to use the indirect method, with the direct method solution as an initial guess.
@@ -100,9 +100,10 @@ us(x, p) = -H001(x, p) / H101(x, p)
 H(x,p,u) = H0(x,p) + u*H1(x,p)
 
 # Flows
-ϕ0 = Flow(ocp, (x,p,tf) -> -1)
-ϕ1 = Flow(ocp, (x,p,tf) -> +1)
-ϕs = Flow(ocp, (x,p,tf) -> us(x,p))
+options = (abstol = 1e-10, reltol = 1e-10)
+ϕ0 = Flow(ocp, (x,p,tf) -> -1; options...)
+ϕ1 = Flow(ocp, (x,p,tf) -> +1; options...)
+ϕs = Flow(ocp, (x,p,tf) -> us(x,p); options...)
 
 # Get direct trajectory
 time = time_grid(direct_sol)
@@ -141,9 +142,9 @@ This is done by finding a zero of the shooting function ``S`` thanks to the `fso
 # Shooting function
 function shoot!(s, ξ)
     pv0, pr10, pr20, t1, t2, tf = ξ
-    x1, p1 = ϕ1(t0, x0, [-1, pv0, pr10, pr20], t1)
-    x2, p2 = ϕs(t1, x1, p1, t2)
-    xf, pf = ϕ1(t2, x2, p2, tf)
+    x1, p1 = ϕ1(t0, x0, [-1, pv0, pr10, pr20], t1; variable=tf)
+    x2, p2 = ϕs(t1, x1, p1, t2; variable=tf)
+    xf, pf = ϕ1(t2, x2, p2, tf; variable=tf)
 
     s[1] = xf[2] - vf
     s[2:3] = pf[3:4]
@@ -169,8 +170,8 @@ indirect_sol = fsolve(shoot!, jshoot!, ξ)
 pv0, pr10, pr20, t1, t2, tf = indirect_sol.x
 p0 = [-1, pv0, pr10, pr20]
 ϕ = ϕ1 * (t1, ϕs) * (t2, ϕ1)
-flow_sol = ϕ((t0, tf), x0, p0; saveat=range(t0, tf, 1000))
-plot!(plt_sol, flow_sol, label="indirect")
+flow_sol = ϕ(range(t0, tf, 1000), x0, p0; variable=tf)
+plot!(plt_sol, flow_sol, :state, :costate, :control, label="indirect")
 ```
 
 ## Turnpike property
@@ -209,7 +210,7 @@ function obj(ξ,_)
 end
 
 # Initial guess
-x, p = ϕ(t0, x0, p0, (t1 + t2)/2)
+x, p = ϕ(t0, x0, p0, (t1 + t2)/2; variable=tf)
 u = us(x, p)
 ξ = [x[3:4]; u]
 
@@ -220,7 +221,7 @@ opt_sol = Optimization.solve(prob, Ipopt.Optimizer())
 
 # Plot
 st = opt_sol.u
-plt_sol = plot(flow_sol, label = "", size = (800, 800))
+plt_sol = plot(flow_sol, :state, :costate, :control, label = "", size = (800, 800))
 plot!(plt_sol, [t0, tf], [st[1], st[1]], subplot = 3, label = "", c = :red)
 plot!(plt_sol, [t0, tf], [st[2], st[2]], subplot = 4, label = "", c = :red)
 plot!(plt_sol, [t0, tf], [st[3], st[3]], subplot = 9, label = "", c = :red)
